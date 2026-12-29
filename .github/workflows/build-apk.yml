@@ -15,18 +15,40 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check and extract Android project
+      - name: Extract Android project
         run: |
-          echo "Checking ZIP file..."
-          ls -la
           unzip -o "ScreenTranslator-GitHub-Build (1).zip" -d project
-          echo "Checking extracted files..."
-          ls -la project
           test -f project/settings.gradle.kts
-          test -d project/app
+          test -f project/app/build.gradle.kts
+
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("project/app/build.gradle.kts")
+          content = path.read_text()
+
+          if "compileOptions" not in content:
+              match = re.search(r'android\s*\{', content)
+              if not match:
+                  raise SystemExit("Android configuration not found")
+              position = match.end()
+              settings = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """
+              content = content[:position] + settings + content[position:]
+
+          path.write_text(content)
+          print("Java target updated to 17")
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
